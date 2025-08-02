@@ -1,0 +1,161 @@
+ALTER TABLE users ADD role ENUM('admin', 'editor', 'user') DEFAULT 'user';
+<?php
+require 'db.php';
+
+$errors = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = trim($_POST['username']);
+    $password = $_POST['password'];
+    $role = 'user';
+
+    // Validation
+    if (empty($username)) $errors[] = "Username is required.";
+    if (strlen($password) < 6) $errors[] = "Password must be at least 6 characters.";
+
+    if (empty($errors)) {
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $stmt = $conn->prepare("INSERT INTO users (username, password, role) VALUES (?, ?, ?)");
+        $stmt->bind_param("sss", $username, $hash, $role);
+        if ($stmt->execute()) {
+            echo "Registered successfully. <a href='login.php'>Login</a>";
+        } else {
+            echo "Username already exists.";
+        }
+    }
+}
+?>
+
+<form method="POST">
+    <input name="username" required placeholder="Username">
+    <input name="password" type="password" required minlength="6" placeholder="Password">
+    <button type="submit">Register</button>
+</form>
+
+<?php foreach ($errors as $error) echo "<p style='color:red;'>$error</p>"; ?>
+<?php
+require 'db.php';
+session_start();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = $_POST['username'];
+    $stmt = $conn->prepare("SELECT id, password, role FROM users WHERE username = ?");
+    $stmt->bind_param("s", $username);
+    $stmt->execute();
+    $stmt->bind_result($id, $hash, $role);
+
+    if ($stmt->fetch() && password_verify($_POST['password'], $hash)) {
+        $_SESSION['user_id'] = $id;
+        $_SESSION['user_role'] = $role;
+        header("Location: index.php");
+    } else {
+        echo "Invalid credentials.";
+    }
+}
+?>
+
+<form method="POST">
+    <input name="username" required>
+    <input name="password" type="password" required>
+    <button type="submit">Login</button>
+</form>
+<?php
+require 'db.php';
+session_start();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $username = $_POST['username'];
+    $stmt = $conn->prepare("SELECT id, password, role FROM users WHERE username = ?");
+    $stmt->bind_param("s", $username);
+    $stmt->execute();
+    $stmt->bind_result($id, $hash, $role);
+
+    if ($stmt->fetch() && password_verify($_POST['password'], $hash)) {
+        $_SESSION['user_id'] = $id;
+        $_SESSION['user_role'] = $role;
+        header("Location: index.php");
+    } else {
+        echo "Invalid credentials.";
+    }
+}
+?>
+
+<form method="POST">
+    <input name="username" required>
+    <input name="password" type="password" required>
+    <button type="submit">Login</button>
+</form>
+<?php
+session_start();
+if (!isset($_SESSION['user_id'])) {
+    header("Location: login.php");
+    exit;
+}
+<?php
+require 'auth.php';
+if ($_SESSION['user_role'] !== 'admin') {
+    die("Access denied: Admins only.");
+}
+<?php
+require 'db.php';
+require 'auth.php';
+
+$errors = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $title = trim($_POST['title']);
+    $content = trim($_POST['content']);
+    $user_id = $_SESSION['user_id'];
+
+    if (empty($title)) $errors[] = "Title required.";
+    if (empty($content)) $errors[] = "Content required.";
+
+    if (empty($errors)) {
+        $stmt = $conn->prepare("INSERT INTO posts (title, content, user_id) VALUES (?, ?, ?)");
+        $stmt->bind_param("ssi", $title, $content, $user_id);
+        $stmt->execute();
+        header("Location: index.php");
+        exit;
+    }
+}
+?>
+
+<form method="POST">
+    <input name="title" placeholder="Title" required>
+    <textarea name="content" placeholder="Content" required></textarea>
+    <button type="submit">Create</button>
+</form>
+
+<?php foreach ($errors as $error) echo "<p style='color:red;'>$error</p>"; ?>
+<?php
+require 'db.php';
+require 'auth.php';
+
+$result = $conn->query("SELECT * FROM posts ORDER BY created_at DESC");
+?>
+
+<a href="create.php">New Post</a> | <a href="logout.php">Logout</a>
+
+<?php while ($row = $result->fetch_assoc()): ?>
+    <h2><?= htmlspecialchars($row['title']) ?></h2>
+    <p><?= nl2br(htmlspecialchars($row['content'])) ?></p>
+    <small><?= $row['created_at'] ?></small><br>
+    <a href="edit.php?id=<?= $row['id'] ?>">Edit</a>
+    <?php if ($_SESSION['user_role'] === 'admin'): ?>
+        <a href="delete.php?id=<?= $row['id'] ?>" onclick="return confirm('Delete?')">Delete</a>
+    <?php endif; ?>
+    <hr>
+<?php endwhile; ?>
+<?php
+require 'db.php';
+require 'auth.php';
+
+if ($_SESSION['user_role'] !== 'admin') {
+    die("Access Denied");
+}
+
+$id = $_GET['id'];
+$stmt = $conn->prepare("DELETE FROM posts WHERE id = ?");
+$stmt->bind_param("i", $id);
+$stmt->execute();
+header("Location: index.php");
+<h2><?= htmlspecialchars($row['title']) ?></h2>
